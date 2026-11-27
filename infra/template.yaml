@@ -1,0 +1,339 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SafeStep serverless trip check-in infrastructure.
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Optional email to subscribe to the SNS topic; recipient must confirm.
+    Default: ''
+    AllowedPattern: '^$|^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
+  LabRoleArn:
+    Type: String
+    Default: ''
+    Description: Existing LabRole ARN; leave blank to construct it for this AWS account.
+  ApiThrottleRate:
+    Type: Number
+    Default: 10
+    MinValue: 1
+  ApiThrottleBurst:
+    Type: Number
+    Default: 20
+    MinValue: 1
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
+  UseDefaultLabRole: !Equals [!Ref LabRoleArn, '']
+Resources:
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+  FrontendOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-frontend-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  WebDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: frontend-s3
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOAC.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: frontend-s3
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: none
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontOACRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${FrontendBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}'
+  EvidenceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: [Content-Type]
+            AllowedMethods: [PUT]
+            AllowedOrigins:
+              - !Sub 'https://${WebDistribution.DomainName}'
+              - http://localhost:8000
+            MaxAge: 300
+  TripsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: tripId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: N
+      KeySchema:
+        - AttributeName: tripId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: userId-createdAt-index
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+  AlertEmailSubscription:
+    Condition: HasAlertEmail
+    Type: AWS::SNS::Subscription
+    Properties:
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+      TopicArn: !Ref AlertsTopic
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-api'
+      RetentionInDays: 14
+  WatchdogLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-watchdog'
+      RetentionInDays: 14
+  CheckinLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/vendedlogs/states/${AWS::StackName}-checkin'
+      RetentionInDays: 14
+  ApiFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-api'
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !If [UseDefaultLabRole, !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole', !Ref LabRoleArn]
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          TRIPS_TABLE: !Ref TripsTable
+          EVIDENCE_BUCKET: !Ref EvidenceBucket
+          ALERTS_TOPIC_ARN: !Ref AlertsTopic
+          STATE_MACHINE_ARN: !Ref CheckinStateMachine
+          ALLOWED_ORIGIN: !Sub 'https://${WebDistribution.DomainName}'
+      Code:
+        ZipFile: |
+          import json
+          import os
+          def handler(event, context):
+              return {
+                  'statusCode': 501,
+                  'headers': {
+                      'Content-Type': 'application/json',
+                      'Access-Control-Allow-Origin': os.environ['ALLOWED_ORIGIN'],
+                      'Vary': 'Origin',
+                  },
+                  'body': json.dumps({'error': {
+                      'code': 'NOT_IMPLEMENTED',
+                      'message': 'Phase 1 placeholder; API implementation is Phase 2.',
+                      'requestId': context.aws_request_id,
+                  }}),
+              }
+  WatchdogFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-watchdog'
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !If [UseDefaultLabRole, !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole', !Ref LabRoleArn]
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          TRIPS_TABLE: !Ref TripsTable
+          EVIDENCE_BUCKET: !Ref EvidenceBucket
+          ALERTS_TOPIC_ARN: !Ref AlertsTopic
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return {'outcome': 'PLACEHOLDER', 'tripId': event.get('tripId')}
+  CheckinStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub '${AWS::StackName}-checkin'
+      StateMachineType: STANDARD
+      RoleArn: !If [UseDefaultLabRole, !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole', !Ref LabRoleArn]
+      LoggingConfiguration:
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt CheckinLogGroup.Arn
+        IncludeExecutionData: false
+        Level: ALL
+      DefinitionString: !Sub |
+        {
+          "Comment": "SafeStep check-in timer",
+          "StartAt": "WaitForCheckIn",
+          "States": {
+            "WaitForCheckIn": {
+              "Type": "Wait",
+              "SecondsPath": "$.durationSeconds",
+              "Next": "EvaluateTripStatus"
+            },
+            "EvaluateTripStatus": {
+              "Type": "Task",
+              "Resource": "arn:${AWS::Partition}:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${WatchdogFunction.Arn}",
+                "Payload": {"tripId.$": "$.tripId"}
+              },
+              "OutputPath": "$.Payload",
+              "Retry": [{
+                "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+                "IntervalSeconds": 2,
+                "BackoffRate": 2,
+                "MaxAttempts": 3
+              }],
+              "End": true
+            }
+          }
+        }
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-http'
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub 'https://${WebDistribution.DomainName}'
+          - http://localhost:8000
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [Content-Type]
+        MaxAge: 300
+  ApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ApiFunction.Arn
+      PayloadFormatVersion: '2.0'
+  CreateTripRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'POST /trips', Target: !Sub 'integrations/${ApiIntegration}'}
+  ListTripsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'GET /trips', Target: !Sub 'integrations/${ApiIntegration}'}
+  HeartbeatRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'POST /trips/{id}/heartbeat', Target: !Sub 'integrations/${ApiIntegration}'}
+  UploadUrlRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'POST /trips/{id}/upload-url', Target: !Sub 'integrations/${ApiIntegration}'}
+  SafeRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'POST /trips/{id}/safe', Target: !Sub 'integrations/${ApiIntegration}'}
+  SosRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'POST /trips/{id}/sos', Target: !Sub 'integrations/${ApiIntegration}'}
+  DefaultStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref ApiThrottleRate
+        ThrottlingBurstLimit: !Ref ApiThrottleBurst
+  ApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*/*'
+  WatchdogErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-watchdog-errors'
+      AlarmDescription: Any watchdog Lambda invocation error in one minute.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WatchdogFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+Outputs:
+  ApiUrl:
+    Description: HTTP API base URL
+    Value: !GetAtt HttpApi.ApiEndpoint
+  CloudFrontUrl:
+    Description: HTTPS frontend URL.
+    Value: !Sub 'https://${WebDistribution.DomainName}'
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  EvidenceBucketName:
+    Value: !Ref EvidenceBucket
+  StateMachineArn:
+    Value: !Ref CheckinStateMachine
+  AlertsTopicArn:
+    Value: !Ref AlertsTopic
+  TableName:
+    Value: !Ref TripsTable
