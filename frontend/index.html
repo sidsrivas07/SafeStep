@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>SafeStep — trip check-in</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div class="brand"><span class="brand-mark">●</span> SafeStep</div>
+      <h1>Make every trip a little safer.</h1>
+      <p>Start a timer, share your last location, and check in when you arrive.</p>
+      <div class="mode-row">
+        <label for="mode">Mode</label>
+        <select id="mode"><option value="demo">Local Demo Mode</option><option value="live">Live AWS</option></select>
+        <span id="mode-note">Simulated alerts. No AWS requests.</span>
+      </div>
+    </header>
+
+    <section class="card" id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">Start a trip</h2>
+      <form id="trip-form">
+        <label for="name">Your name</label><input id="name" maxlength="80" required autocomplete="name" placeholder="Your name">
+        <label for="note">Route note</label><textarea id="note" maxlength="1000" rows="2" placeholder="Where are you going?"></textarea>
+        <label for="destination-lat">Destination GPS coordinates <small>(optional; enter both fields)</small></label>
+        <div class="coordinate-row"><input id="destination-lat" type="number" min="-90" max="90" step="any" inputmode="decimal" placeholder="Latitude" aria-label="Destination latitude"><input id="destination-lng" type="number" min="-180" max="180" step="any" inputmode="decimal" placeholder="Longitude" aria-label="Destination longitude"></div>
+        <button id="destination-gps" class="secondary" type="button">Use my current location as destination</button>
+        <p id="destination-status" class="hint" role="status">Set a destination to see your GPS distance from it. Arrival is estimated within about 100 m.</p>
+        <label for="contact">Emergency contact note <small>(optional; does not subscribe anyone)</small></label><input id="contact" maxlength="254" placeholder="For your own reference">
+        <label for="duration">Check-in timer</label>
+        <select id="duration"><option value="20">20 seconds — demo</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option></select>
+        <p class="hint">Your current GPS location is requested when the trip starts and every 10 seconds, if allowed. You can still start and send SOS if location permission is denied.</p>
+        <button class="primary" type="submit">Start trip</button>
+      </form>
+    </section>
+
+    <section class="card hidden" id="active" aria-labelledby="active-title">
+      <div class="section-head"><h2 id="active-title">Active trip</h2><span class="pill" id="status-pill">ACTIVE</span></div>
+      <p class="trip-note" id="active-note"></p>
+      <div class="countdown" id="countdown" aria-live="off">--:--</div>
+      <p class="hint" id="deadline-note">Check in before the timer expires.</p>
+      <p id="location-status" role="status">Location not shared yet.</p>
+      <div class="action-row"><button id="heartbeat" type="button">Update location</button><button id="safe" class="safe" type="button">I’M SAFE</button></div>
+      <button id="sos" class="danger" type="button">PANIC SOS</button>
+      <div class="evidence">
+        <h3>Evidence <small>(one attachment at a time)</small></h3>
+        <div class="action-row"><button id="record" type="button">Record voice note</button><label class="file-button" for="photo">Attach photo</label><input id="photo" type="file" accept="image/jpeg,image/png" capture="environment"></div>
+        <p id="evidence-status" role="status">No evidence attached.</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="recent-title"><div class="section-head"><h2 id="recent-title">Recent trips</h2><button id="refresh" type="button">Refresh</button></div><ul id="recent-list"><li>No trips yet.</li></ul></section>
+    <section class="card" aria-labelledby="log-title"><div class="section-head"><h2 id="log-title">Pipeline log</h2><button id="clear-log" type="button">Clear</button></div><ol id="pipeline" aria-live="polite"></ol></section>
+    <footer>SafeStep is a demo prototype. It is not an emergency response service. In an emergency, contact local services directly.</footer>
+  </main>
+  <script src="config.js"></script><script src="app.js"></script>
+</body>
+</html>
