@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:safestep:trip",
+  "title": "SafeStepTrips item (unmarshalled DynamoDB JSON)",
+  "type": "object",
+  "properties": {
+    "tripId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "userName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "note": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 1000
+    },
+    "emergencyContact": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 254,
+      "description": "Optional display-only emergency contact note. Does not subscribe or select an SNS recipient."
+    },
+    "durationSeconds": {
+      "type": "integer",
+      "enum": [
+        20,
+        300,
+        900,
+        1800
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ACTIVE",
+        "SAFE",
+        "SOS_TRIGGERED"
+      ]
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Server UTC Unix epoch seconds."
+    },
+    "expiresAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Server UTC Unix epoch seconds."
+    },
+    "lastHeartbeatAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Server UTC Unix epoch seconds."
+    },
+    "lastLat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "lastLng": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "executionArn": {
+      "type": "string",
+      "pattern": "^arn:[a-z0-9-]+:states:[a-z0-9-]+:[0-9]{12}:execution:.+$"
+    },
+    "evidenceKey": {
+      "type": "string",
+      "maxLength": 1024,
+      "pattern": "^evidence/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}\\.(webm|mp4|jpg|png)$"
+    },
+    "completedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Server UTC Unix epoch seconds."
+    },
+    "triggeredAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Server UTC Unix epoch seconds."
+    },
+    "destinationLat": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90,
+      "description": "Optional destination latitude used for an approximate client-side distance estimate."
+    },
+    "destinationLng": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180,
+      "description": "Optional destination longitude used for an approximate client-side distance estimate."
+    }
+  },
+  "required": [
+    "tripId",
+    "userId",
+    "userName",
+    "note",
+    "emergencyContact",
+    "durationSeconds",
+    "status",
+    "createdAt",
+    "expiresAt"
+  ],
+  "additionalProperties": false,
+  "dependentRequired": {
+    "lastLat": [
+      "lastLng"
+    ],
+    "lastLng": [
+      "lastLat"
+    ],
+    "destinationLat": [
+      "destinationLng"
+    ],
+    "destinationLng": [
+      "destinationLat"
+    ]
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "SAFE"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "completedAt"
+        ],
+        "not": {
+          "required": [
+            "triggeredAt"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "SOS_TRIGGERED"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "triggeredAt"
+        ],
+        "not": {
+          "required": [
+            "completedAt"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ACTIVE"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "completedAt"
+              ]
+            },
+            {
+              "required": [
+                "triggeredAt"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

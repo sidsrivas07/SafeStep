@@ -1,0 +1,1398 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SafeStep API",
+    "version": "0.1.0",
+    "description": "Phase 0 proposed contracts. Six operations. No authentication; anonymous userId is client-generated UUID, not proof of identity. See docs/contracts.md for lifecycle and failure semantics."
+  },
+  "servers": [
+    {
+      "url": "https://{apiHost}",
+      "variables": {
+        "apiHost": {
+          "default": "api.example.invalid"
+        }
+      }
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/trips": {
+      "post": {
+        "operationId": "createTrip",
+        "summary": "Create ACTIVE trip and start its fixed check-in timer.",
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, parameters, input types or constraints.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request throttled.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AWS dependency failed; outcome may need reconciliation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTripRequest"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listTrips",
+        "summary": "List a user\u2019s trips, newest first; GSI reads are eventually consistent.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, parameters, input types or constraints.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request throttled.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AWS dependency failed; outcome may need reconciliation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        ]
+      }
+    },
+    "/trips/{id}/heartbeat": {
+      "post": {
+        "operationId": "heartbeat",
+        "summary": "Update GPS and heartbeat time without extending the deadline.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, parameters, input types or constraints.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trip missing or userId does not match (not an authentication boundary).",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conditional write lost: trip is no longer ACTIVE.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request throttled.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AWS dependency failed; outcome may need reconciliation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/trips/{id}/upload-url": {
+      "post": {
+        "operationId": "createUploadUrl",
+        "summary": "Reserve the single evidence slot and return a signed PUT URL.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadUrlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, parameters, input types or constraints.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trip missing or userId does not match (not an authentication boundary).",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conditional write lost: trip is no longer ACTIVE.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request throttled.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AWS dependency failed; outcome may need reconciliation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadUrlRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/trips/{id}/safe": {
+      "post": {
+        "operationId": "markSafe",
+        "summary": "Atomically mark SAFE, then stop the execution best effort.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SafeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, parameters, input types or constraints.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trip missing or userId does not match (not an authentication boundary).",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conditional write lost: trip is no longer ACTIVE.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request throttled.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AWS dependency failed; outcome may need reconciliation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/trips/{id}/sos": {
+      "post": {
+        "operationId": "triggerSos",
+        "summary": "Atomically mark SOS_TRIGGERED, then publish an SNS alert.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SosResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, parameters, input types or constraints.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trip missing or userId does not match (not an authentication boundary).",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conditional write lost: trip is no longer ACTIVE.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request throttled.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AWS dependency failed; outcome may need reconciliation.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "The configured HTTPS frontend origin; never reflected without validation.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Trip": {
+        "type": "object",
+        "properties": {
+          "tripId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "note": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          },
+          "emergencyContact": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 254,
+            "description": "Optional display-only emergency contact note. Does not subscribe or select an SNS recipient."
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "enum": [
+              20,
+              300,
+              900,
+              1800
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SAFE",
+              "SOS_TRIGGERED"
+            ]
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          },
+          "lastHeartbeatAt": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          },
+          "lastLat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lastLng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "executionArn": {
+            "type": "string",
+            "pattern": "^arn:[a-z0-9-]+:states:[a-z0-9-]+:[0-9]{12}:execution:.+$"
+          },
+          "evidenceKey": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^evidence/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}\\.(webm|mp4|jpg|png)$"
+          },
+          "completedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          },
+          "triggeredAt": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          },
+          "destinationLat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Optional destination latitude used for an approximate client-side distance estimate."
+          },
+          "destinationLng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Optional destination longitude used for an approximate client-side distance estimate."
+          }
+        },
+        "required": [
+          "tripId",
+          "userId",
+          "userName",
+          "note",
+          "emergencyContact",
+          "durationSeconds",
+          "status",
+          "createdAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false,
+        "dependentRequired": {
+          "lastLat": [
+            "lastLng"
+          ],
+          "lastLng": [
+            "lastLat"
+          ],
+          "destinationLat": [
+            "destinationLng"
+          ],
+          "destinationLng": [
+            "destinationLat"
+          ]
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "SAFE"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "completedAt"
+              ],
+              "not": {
+                "required": [
+                  "triggeredAt"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "SOS_TRIGGERED"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "triggeredAt"
+              ],
+              "not": {
+                "required": [
+                  "completedAt"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "ACTIVE"
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "completedAt"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "triggeredAt"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "CreateTripRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "note": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          },
+          "emergencyContact": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 254,
+            "description": "Optional display-only emergency contact note. Does not subscribe or select an SNS recipient."
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "enum": [
+              20,
+              300,
+              900,
+              1800
+            ]
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "destinationLat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Optional destination latitude used for an approximate client-side distance estimate."
+          },
+          "destinationLng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Optional destination longitude used for an approximate client-side distance estimate."
+          }
+        },
+        "required": [
+          "userId",
+          "userName",
+          "durationSeconds"
+        ],
+        "additionalProperties": false,
+        "dependentRequired": {
+          "lat": [
+            "lng"
+          ],
+          "lng": [
+            "lat"
+          ],
+          "destinationLat": [
+            "destinationLng"
+          ],
+          "destinationLng": [
+            "destinationLat"
+          ]
+        }
+      },
+      "HeartbeatRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "required": [
+          "userId",
+          "lat",
+          "lng"
+        ],
+        "additionalProperties": false
+      },
+      "UserRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "additionalProperties": false
+      },
+      "UploadUrlRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "audio/webm",
+              "audio/mp4",
+              "image/jpeg",
+              "image/png"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "contentType"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_INPUT",
+                  "NOT_FOUND",
+                  "TRIP_NOT_ACTIVE",
+                  "THROTTLED",
+                  "INTERNAL_ERROR",
+                  "DEPENDENCY_UNAVAILABLE"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "requestId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "TripResponse": {
+        "type": "object",
+        "properties": {
+          "trip": {
+            "$ref": "#/components/schemas/Trip"
+          },
+          "serverTime": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          }
+        },
+        "required": [
+          "trip",
+          "serverTime"
+        ],
+        "additionalProperties": false
+      },
+      "SafeResponse": {
+        "type": "object",
+        "properties": {
+          "trip": {
+            "$ref": "#/components/schemas/Trip"
+          },
+          "serverTime": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          },
+          "timerCancellation": {
+            "type": "string",
+            "enum": [
+              "STOPPED",
+              "ALREADY_FINISHED",
+              "PENDING_RETRY"
+            ],
+            "description": "SAFE remains authoritative even if execution cancellation fails."
+          }
+        },
+        "required": [
+          "trip",
+          "serverTime",
+          "timerCancellation"
+        ],
+        "additionalProperties": false
+      },
+      "SosResponse": {
+        "type": "object",
+        "properties": {
+          "trip": {
+            "$ref": "#/components/schemas/Trip"
+          },
+          "serverTime": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          },
+          "notificationStatus": {
+            "type": "string",
+            "enum": [
+              "PUBLISHED"
+            ],
+            "description": "SNS accepted the publish; does not confirm recipient delivery."
+          }
+        },
+        "required": [
+          "trip",
+          "serverTime",
+          "notificationStatus"
+        ],
+        "additionalProperties": false
+      },
+      "UploadUrlResponse": {
+        "type": "object",
+        "properties": {
+          "uploadUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "method": {
+            "const": "PUT"
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "Content-Type": {
+                "type": "string",
+                "enum": [
+                  "audio/webm",
+                  "audio/mp4",
+                  "image/jpeg",
+                  "image/png"
+                ]
+              }
+            },
+            "required": [
+              "Content-Type"
+            ],
+            "additionalProperties": false
+          },
+          "evidenceKey": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^evidence/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}\\.(webm|mp4|jpg|png)$"
+          },
+          "expiresIn": {
+            "const": 300
+          }
+        },
+        "required": [
+          "uploadUrl",
+          "method",
+          "headers",
+          "evidenceKey",
+          "expiresIn"
+        ],
+        "additionalProperties": false
+      },
+      "TripListResponse": {
+        "type": "object",
+        "properties": {
+          "trips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Trip"
+            },
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4096
+          },
+          "serverTime": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server UTC Unix epoch seconds."
+          }
+        },
+        "required": [
+          "trips",
+          "nextCursor",
+          "serverTime"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

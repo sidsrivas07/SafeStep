@@ -1,0 +1,36 @@
+{
+  "Comment": "Phase 0 template: substitute WatchdogFunctionArn and AWSPartition in Phase 1. Standard workflow.",
+  "StartAt": "WaitForCheckIn",
+  "States": {
+    "WaitForCheckIn": {
+      "Type": "Wait",
+      "SecondsPath": "$.durationSeconds",
+      "Next": "EvaluateTripStatus"
+    },
+    "EvaluateTripStatus": {
+      "Type": "Task",
+      "Resource": "arn:${AWSPartition}:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${WatchdogFunctionArn}",
+        "Payload": {
+          "tripId.$": "$.tripId"
+        }
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "BackoffRate": 2,
+          "MaxAttempts": 3
+        }
+      ],
+      "End": true
+    }
+  }
+}

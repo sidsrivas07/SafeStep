@@ -1,0 +1,47 @@
+{
+  "createTrip": {
+    "userId": "123e4567-e89b-42d3-a456-426614174001",
+    "userName": "Demo User",
+    "note": "Walking to the library",
+    "durationSeconds": 20
+  },
+  "activeTrip": {
+    "tripId": "123e4567-e89b-42d3-a456-426614174000",
+    "userId": "123e4567-e89b-42d3-a456-426614174001",
+    "userName": "Demo User",
+    "note": "Walking to the library",
+    "emergencyContact": "",
+    "durationSeconds": 20,
+    "status": "ACTIVE",
+    "createdAt": 1795670400,
+    "expiresAt": 1795670420
+  },
+  "safeTrip": {
+    "tripId": "123e4567-e89b-42d3-a456-426614174000",
+    "userId": "123e4567-e89b-42d3-a456-426614174001",
+    "userName": "Demo User",
+    "note": "Walking to the library",
+    "emergencyContact": "",
+    "durationSeconds": 20,
+    "status": "SAFE",
+    "createdAt": 1795670400,
+    "expiresAt": 1795670420,
+    "completedAt": 1795670410
+  },
+  "sosTrip": {
+    "tripId": "123e4567-e89b-42d3-a456-426614174000",
+    "userId": "123e4567-e89b-42d3-a456-426614174001",
+    "userName": "Demo User",
+    "note": "Walking to the library",
+    "emergencyContact": "",
+    "durationSeconds": 20,
+    "status": "SOS_TRIGGERED",
+    "createdAt": 1795670400,
+    "expiresAt": 1795670420,
+    "triggeredAt": 1795670421
+  },
+  "workflowInput": {
+    "tripId": "123e4567-e89b-42d3-a456-426614174000",
+    "durationSeconds": 20
+  }
+}
