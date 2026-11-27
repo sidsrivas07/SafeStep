@@ -1,0 +1,21 @@
+flowchart LR
+    Browser[Browser / Local Demo Mode] -->|HTTPS| CF[CloudFront]
+    CF --> OAC[Origin Access Control]
+    OAC --> Web[S3 private frontend bucket]
+    Browser -->|JSON| API[API Gateway HTTP API]
+    API --> Handler[SafeStepApiHandler Lambda]
+    Handler --> Trips[DynamoDB SafeStepTrips]
+    Handler -->|Start / stop| SF[Step Functions Standard]
+    SF --> Wait[WaitForCheckIn]
+    Wait --> Watchdog[SafeStepWatchdog Lambda]
+    Watchdog --> Trips
+    Handler -->|Presign PUT| Evidence[S3 private evidence bucket]
+    Browser -->|Signed PUT| Evidence
+    Watchdog -->|Presign GET| Evidence
+    Handler --> SNS[SNS SafeStepAlerts]
+    Watchdog --> SNS
+    SNS --> Subscriber[Confirmed topic subscribers]
+    Handler --> Logs[CloudWatch Logs]
+    Watchdog --> Logs
+    SF --> Logs
+    Watchdog --> Alarm[CloudWatch error alarm]
